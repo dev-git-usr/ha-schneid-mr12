@@ -1,0 +1,11 @@
+{
+  "domain": "schneid_mr12",
+  "name": "SCHNEID MR12",
+  "codeowners": [],
+  "config_flow": true,
+  "documentation": "https://github.com/",
+  "dependencies": ["usb"],
+  "iot_class": "local_polling",
+  "requirements": ["serialx==1.15.1", "aioesphomeapi>=46.21.0"],
+  "version": "0.1.22"
+}

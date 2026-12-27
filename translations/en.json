@@ -1,0 +1,37 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "SCHNEID MR12",
+        "description": "Configure serial connection or dummy mode",
+        "data": {
+          "name": "Device name",
+          "dummy_mode": "Dummy mode",
+          "port": "Serial port",
+          "address": "Device address",
+          "baudrate": "Baud rate"
+        }
+      },
+      "error": {
+        "serial_port_required": "A serial port is required for live operation."
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Configure SCHNEID MR12",
+        "description": "Change operating mode",
+        "data": {
+          "name": "Device name",
+          "dummy_mode": "Dummy mode",
+          "port": "Serial port",
+          "address": "Device address"
+        }
+      },
+      "error": {
+        "serial_port_required": "A serial port is required for live operation."
+      }
+    }
+  }
+}

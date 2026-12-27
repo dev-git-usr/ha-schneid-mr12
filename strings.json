@@ -1,0 +1,37 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "SCHNEID MR12",
+        "description": "SERIELLEN Anschluss oder Dummymodus konfigurieren",
+        "data": {
+          "name": "Gerätename",
+          "dummy_mode": "Dummymodus",
+          "port": "Serielle Schnittstelle",
+          "address": "Geräteadresse",
+          "baudrate": "Baudrate"
+        }
+      },
+      "error": {
+        "serial_port_required": "Für den Echtbetrieb ist eine serielle Schnittstelle erforderlich."
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "SCHNEID MR12 konfigurieren",
+        "description": "Betriebsmodus ändern",
+        "data": {
+          "name": "Gerätename",
+          "dummy_mode": "Dummymodus",
+          "port": "Serielle Schnittstelle",
+          "address": "Geräteadresse"
+        }
+      },
+      "error": {
+        "serial_port_required": "Für den Echtbetrieb ist eine serielle Schnittstelle erforderlich."
+      }
+    }
+  }
+}
