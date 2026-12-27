@@ -334,7 +334,6 @@ class MR12SerialClient:
 
         result: dict = {
             "Boilerladetemperatur?": read_integer(160, divider=1),
-            "C_Zirkulationszeiten": read_timeslot_array(468),
             "Boilderladezeiten": read_timeslot_array(444),
             "Heizzeiten Heizkreis 1": read_heating_times(612),
             "Anpassung_Tag_alle": read_integer(426, divider=10,signed=True),
@@ -352,38 +351,8 @@ class MR12SerialClient:
             #Byte 1213: Status Übergabestation
             #scale unknown "bake_out_temperature": read_integer(1214, divider=10),
             #scale unknown "reference_temperature": read_integer(1216, divider=10),
-            "B_flow_temperature": read_integer(1218,divider=10),
-            "B_flow_setpoint_temperature": read_integer(1220, divider=10),
-            "B_room_setpoint_temperature": read_integer(1222, divider=10),
-            "B_room_temperature": read_integer(1224,divider=10),
-            "B_potentiometer_remotecontrol": read_integer(1226, divider=10),
-            "B_state_pump": read_boolean(1228),
-            "B_state_mode": read_enum(1229, CIRCUIT_STATES),
-            "B_state_mixer": read_enum(1230, MIXER_STATES),
-            #byte 1231"B_state_FBS":
 
             #Bytes 1232 ... 1329 -> Heizkreise 1...7
-
-            "C_storage_upper": read_integer(1330, divider=10),
-            "C_storage_lower": read_integer(1332, divider=10),
-            "C_flow_setpoint_temperature": read_integer(1334, divider=10),
-            #byte 1336 State Boilerkreis
-            "C_state_mode": read_enum(1336, CIRCUIT_STATES),
-            #byte 1337 State pump Boiler
-            "C_state_pump": read_boolean(1337),
-
-            "D_storage_upper": read_integer(1338, divider=10),
-            "D_storage_lower": read_integer(1340, divider=10),
-            "D_flow_setpoint_temperature": read_integer(1342, divider=10),
-            #byte 1344 State Boilerkreis D
-            "D_state_mode": read_enum(1344, CIRCUIT_STATES),
-            #byte 1345 State pump Boiler D
-            "D_state_pump": read_boolean(1345),
-
-            "C_flow_temperature": read_integer(1346, divider=10),
-            "D_flow_temperature": read_integer(1348, divider=10),
-            "C_circulation_temperature": read_integer(1350, divider=10),
-            "D_circulation_temperature": read_integer(1352, divider=10),
             "Buffer_on_upper_temperature": read_integer(1354, divider=10),
             "Buffer_off_lower_temperature": read_integer(1356, divider=10),
             "speed_FPD_load_pump": read_integer(1358, divider=1),
@@ -394,9 +363,6 @@ class MR12SerialClient:
             "Software_version2": read_integer(1368,divider=1,signed=False),
 
             "Serviceebene": read_uint8(1367),
-
-            "C_state_circulation_pump": read_boolean(1368),
-            "D_state_circulation_pump": read_boolean(1369),
 
             "Hours_Minutes": read_hours_minutes(1369),
             "Day": read_uint8(1372),
@@ -419,7 +385,41 @@ class MR12SerialClient:
             "operating_state": read_operationstate(216),#
             #"primary_flow_temperature": read_integer(),
 
-        } |  { f"heatingcircuits": {
+        } | {
+            "basemodules": {
+                "B": {
+                    "flow_temperature": read_integer(1218, divider=10),
+                    "flow_setpoint_temperature": read_integer(1220, divider=10),
+                    "room_setpoint_temperature": read_integer(1222, divider=10),
+                    "room_temperature": read_integer(1224, divider=10),
+                    "potentiometer_remotecontrol": read_integer(1226, divider=10),
+                    "state_pump": read_boolean(1228),
+                    "state_mode": read_enum(1229, CIRCUIT_STATES),
+                    "state_mixer": read_enum(1230, MIXER_STATES),
+                },
+                "C": {
+                    "zirkulationszeiten": read_timeslot_array(468),
+                    "storage_upper": read_integer(1330, divider=10),
+                    "storage_lower": read_integer(1332, divider=10),
+                    "flow_setpoint_temperature": read_integer(1334, divider=10),
+                    "state_mode": read_enum(1336, CIRCUIT_STATES),
+                    "state_pump": read_boolean(1337),
+                    "flow_temperature": read_integer(1346, divider=10),
+                    "circulation_temperature": read_integer(1350, divider=10),
+                    "state_circulation_pump": read_boolean(1368),
+                },
+                "D": {
+                    "storage_upper": read_integer(1338, divider=10),
+                    "storage_lower": read_integer(1340, divider=10),
+                    "flow_setpoint_temperature": read_integer(1342, divider=10),
+                    "state_mode": read_enum(1344, CIRCUIT_STATES),
+                    "state_pump": read_boolean(1345),
+                    "flow_temperature": read_integer(1348, divider=10),
+                    "circulation_temperature": read_integer(1352, divider=10),
+                    "state_circulation_pump": read_boolean(1369),
+                },
+            },
+            "heatingcircuits": {
                 f"{i}": {
                     "flow_temperature": read_integer(1232 + ((i-1)*14),divider=10),
                     "flow_setpoint_temperature": read_integer(1234 + ((i-1)*14), divider=10),
@@ -427,7 +427,7 @@ class MR12SerialClient:
                     "room_temperature": read_integer(1238 + ((i-1)*14),divider=10),
                     "potentiometer_remotecontrol": read_integer(1240 + ((i-1)*14), divider=10),
                     "state_pump": read_boolean(1242 + ((i-1)*14)),
-                    "sate_mode": read_enum(1243 + ((i-1)*14), CIRCUIT_STATES),
+                    "state_mode": read_enum(1243 + ((i-1)*14), CIRCUIT_STATES),
                     "state_mixer": read_enum(1244 + ((i-1)*14), MIXER_STATES),
                     #byte 1245 + ((i-1)*14) f"{i}_state_FBS":
                 } for i in range(1,8)
