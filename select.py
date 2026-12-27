@@ -25,7 +25,7 @@ class MR12OperatingModeSelect(CoordinatorEntity, SelectEntity):
         super().__init__(coordinator)
         self._mode_client = mode_client
         self._selected_option = None
-        self._attr_name = "MR12 operating mode"
+        self._attr_name = "operating mode"
         self._attr_unique_id = f"{entry.entry_id}_operating_mode"
         self._attr_options = list(OPERATION_MODES.values())
         entry_name = entry.options.get(

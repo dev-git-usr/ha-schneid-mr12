@@ -382,7 +382,7 @@ class MR12SerialClient:
             "heat_meter_return_temperature": read_integer(1419, divider=100, signed = True),
             "heat_meter_flow_temperature": read_integer(1421, divider=100, signed = True),
             "heat_meter_spread_temperature": read_integer(1423, divider=100, signed = True),
-            "operating_state": read_operationstate(216),#
+            "operating_state": read_operationstate(430),#
             #"primary_flow_temperature": read_integer(),
 
         } | {
