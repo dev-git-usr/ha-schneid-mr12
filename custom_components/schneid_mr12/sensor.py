@@ -374,6 +374,21 @@ class MR12HeatMeterSerialnumberSensor(MR12BaseSensor):
     def native_value(self):
         return self.coordinator.data.get("heat_meter_serialnumber")
 
+class MR12PrimaryValvePositionSensor(MR12BaseSensor):
+    _attr_native_unit_of_measurement = "%"
+    _attr_icon = "mdi:valve"
+
+    def __init__(self, coordinator, entry) -> None:
+        super().__init__(
+            coordinator,
+            entry,
+            "primary_valve_position",
+            "primary valve position",
+        )
+
+    @property
+    def native_value(self):
+        return self.coordinator.data.get("Valve_open")
 
 class MR12HeatingTimesSensor(MR12BaseSensor):
     _attr_icon = "mdi:clock-outline"
@@ -704,21 +719,7 @@ class MR12BaseModuleStatusSensor(MR12BaseModuleSensor):
 
 
 
-# class MR12PrimaryValvePositionSensor(MR12BaseSensor):
-#     _attr_native_unit_of_measurement = "%"
-#     _attr_icon = "mdi:valve"
 
-#     def __init__(self, coordinator, entry) -> None:
-#         super().__init__(
-#             coordinator,
-#             entry,
-#             "primary_valve_position",
-#             "MR12 primary valve position",
-#         )
-
-#     @property
-#     def native_value(self):
-#         return self.coordinator.data.get("primary_valve_percent")
 
 
 # class MR12PrimaryFlowSensor(MR12BaseSensor):
