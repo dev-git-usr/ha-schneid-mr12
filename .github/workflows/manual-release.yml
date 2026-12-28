@@ -70,8 +70,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          zip -r ha-schneid-mr12.zip custom_components/schneid_mr12 \
+          staging_dir="$(mktemp -d)"
+          cp -a custom_components/schneid_mr12/. "$staging_dir/"
+
+          cd "$staging_dir"
+          shopt -s dotglob nullglob
+          zip -r "$GITHUB_WORKSPACE/ha-schneid-mr12.zip" * \
             -x '*.pyc' '*__pycache__*' '*.DS_Store'
+
+          cd "$GITHUB_WORKSPACE"
           unzip -t ha-schneid-mr12.zip
 
       - name: Create GitHub release
