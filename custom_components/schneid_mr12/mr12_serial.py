@@ -386,17 +386,17 @@ class MR12SerialClient:
                 return None
             return states.get(value, f"unbekannt ({value})")
 
-        print("Raw data:", raw_data[1240:1250].hex())
+        #print("Raw data:", raw_data)
 
         result: dict = {
             "Boilerladetemperatur?": read_integer(160, divider=1),
             "Boilderladezeiten": read_timeslot_array(444),
-            "Heizzeiten Heizkreis 1":   read_heating_times(612 ),
+            "Heizzeiten Heizkreis 1":   read_heating_times(612),
 
             "Anpassung_Tag_alle": read_integer(426, divider=10,signed=True),
             "Anpassung_Nacht_alle": read_integer(428, divider=10,signed=True),
-            "Anpassung_Tag_1": read_integer(514, divider=10,signed=True),
-            "Anpassung_Nacht_1": read_integer(516, divider=10,signed=True),
+            "Anpassung_Nacht_1": read_integer(514, divider=10,signed=True),
+            "Anpassung_Tag_1": read_integer(1600, divider=10,signed=True),
 
             "outside_temperature": read_integer(1200, divider=10),#
             "primary_return_temperature": read_integer(1202, divider=10),#
@@ -412,12 +412,12 @@ class MR12SerialClient:
             #Bytes 1232 ... 1329 -> Heizkreise 1...7
             "Buffer_on_upper_temperature": read_integer(1354, divider=10),
             "Buffer_off_lower_temperature": read_integer(1356, divider=10),
-            "speed_FPD_load_pump": read_integer(1358, divider=1),
-            "speed_solar_pump": read_integer(1360, divider=1),
-            #byte 1362 Zubringpumpe
-            "Valve_open": read_integer(1364),
-            "Software_version": read_integer(1366,divider=1,signed=False),
-            "Software_version2": read_integer(1368,divider=1,signed=False),
+            #"speed_FPD_load_pump": read_uint8(1358),
+            #"speed_solar_pump": read_uint8(1359),
+            #byte 1360 Zubringpumpe ??
+            "Valve_open": read_uint8(1361),
+            #"Software_version": read_integer(1366,divider=1,signed=False),
+            #"Software_version2": read_integer(1368,divider=1,signed=False),
 
             "Serviceebene": read_uint8(1367),
 
@@ -463,7 +463,7 @@ class MR12SerialClient:
                     "state_pump": read_boolean(1337),
                     "flow_temperature": read_integer(1346, divider=10),
                     "circulation_temperature": read_integer(1350, divider=10),
-                    "state_circulation_pump": read_boolean(1368),
+                    "state_circulation_pump": read_boolean(1367),
                 },
                 "D": {
                     "storage_upper": read_integer(1338, divider=10),
@@ -473,7 +473,7 @@ class MR12SerialClient:
                     "state_pump": read_boolean(1345),
                     "flow_temperature": read_integer(1348, divider=10),
                     "circulation_temperature": read_integer(1352, divider=10),
-                    "state_circulation_pump": read_boolean(1369),
+                    "state_circulation_pump": read_boolean(1368),
                 },
             },
             "heatingcircuits": {
