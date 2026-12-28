@@ -4,6 +4,10 @@ This integration connects to Schneid MR12 Heating controllers via the Subcommuni
 It includes also a custom card, to visualize the heating system.
 Connection is established via the COMC interface.
 
+The Integration is provided as is - there is no liability for the impact to your heating system.
+
+Tested with:
+- Schneid MR12 Firmware Rev. 34
 ---
 
 <div align="center">
@@ -26,10 +30,10 @@ Connection is established via the COMC interface.
   </p>
 </div>
 
-<!-- How this page is built. Please keep it friendly, inviting and simple.
-Top: one paragraph each for the key sentence, the explanation, the main button and the second way.
-Sections: a heading, one or two plain sentences, then the content. Details go into a collapsed block, long ones into docs/.
-The integration always comes before other ways to install. Every main section starts after a horizontal line. A sentence above a button says what the button is for. -->
+## Custom Card
+<div align="center">
+  <img src="https://raw.githubusercontent.com/dev-git-usr/ha-schneid-mr12/master/images/custom_card.png" alt="Home Assistant Custom Card for Visualisation" />
+</div>
 
 ---
 
@@ -42,8 +46,19 @@ Get the custom Integration installed with the button below and follow the config
 </p>
 
 1. **Install and restart.**
-2. Connect to MR12 COMC with serial interface
-3. Setup integration
+2. Setup COMC on your MR12
+  1. Install a RS485 card or install the three COMC Jumpers for direct UART Access
+  2. Setup COMC for Subcommunication
+  3. Note the configured Baudrate for COMC (tested with 38400 baud)
+  4. Note the Address of the MR12 on COMC
+3. Connect to MR12 COMC with serial interface
+  1. Use a USART TTL to USB Converter with galvanic isolation to connect the UART directly to your Homeassistant PC
+  2. Use ESP Home with a Serial Proxy
+4. Setup integration
+  1. Create a new Device within the Schneid MR12 Integration, configure the serial interface to use the device address and the baudrate from Step 3 
+  2. Check the entitys - you should be ready to go
+5. Optionaly you can add the schneid-mr12-hydraulics card to the dashboard (shipped with the integration)
+6. The integration is only tested with a very limited setup - if there are missing or false informations please open an issue or feel free to make a pull-request.
 
 ## 📄 License
 

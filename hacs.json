@@ -1,0 +1,8 @@
+{
+  "name": "HA-Schneid-MR12 — Connect Schneid MR12 to Homeassistant",
+  "homeassistant": "2026.12.1",
+  "render_readme": true,
+  "zip_release": true,
+  "filename": "ha-schneid-mr12.zip",
+  "hide_default_branch": true
+}

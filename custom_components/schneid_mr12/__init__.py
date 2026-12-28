@@ -27,7 +27,7 @@ from .mr12_serial import MR12SerialClient
 
 _LOGGER = logging.getLogger(__name__)
 
-CARD_URL = "/schneid_mr12/schneid-mr12-hydraulics.js?v=0.1.30"
+CARD_URL = "/schneid_mr12/schneid-mr12-hydraulics.js?v=0.1.31"
 
 SET_TIMESLOTS_SERVICE = "set_timeslots"
 

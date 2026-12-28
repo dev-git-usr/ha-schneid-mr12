@@ -55,6 +55,11 @@ class SchneidMr12HydraulicsCard extends HTMLElement {
     super();
     this.attachShadow({ mode: "open" });
     this._config = this.createDefaultConfig();
+    this._schemeScrollLeft = 0;
+    this._schemeScrollTop = 0;
+    this._pageScrollLeft = 0;
+    this._pageScrollTop = 0;
+    this._lastRenderSignature = null;
   }
 
   createDefaultConfig() {
@@ -180,6 +185,7 @@ class SchneidMr12HydraulicsCard extends HTMLElement {
       heating_circuits: heatingCircuits,
       heating_circuit_count: heatingCircuitCount,
     };
+    this._lastRenderSignature = null;
   }
 
   set hass(hass) {
@@ -187,6 +193,18 @@ class SchneidMr12HydraulicsCard extends HTMLElement {
     if (this.shadowRoot?.querySelector(".schedule-editor-dialog")) {
       return;
     }
+    const scheme = this.shadowRoot?.querySelector(".scheme");
+    if (scheme) {
+      this._schemeScrollLeft = scheme.scrollLeft;
+      this._schemeScrollTop = scheme.scrollTop;
+    }
+    this._pageScrollLeft = window.scrollX;
+    this._pageScrollTop = window.scrollY;
+    const signature = this.renderSignature();
+    if (this._lastRenderSignature === signature) {
+      return;
+    }
+    this._lastRenderSignature = signature;
     this.render();
   }
 
@@ -226,7 +244,26 @@ class SchneidMr12HydraulicsCard extends HTMLElement {
     for (const circuit of this._config.heating_circuits || []) {
       ids.push(circuit.pump, circuit.mixer, circuit.flow, circuit.setpoint, circuit.schedule);
     }
+    ids.push(
+      this._config.boiler?.entities?.circulation_schedule,
+      this._config.boiler?.entities?.charge_schedule,
+    );
     return [...new Set(ids.filter(Boolean))];
+  }
+
+  renderSignature() {
+    return JSON.stringify(
+      this.entityIds.map((entityId) => {
+        const state = this._hass?.states?.[entityId];
+        return [
+          entityId,
+          state?.state,
+          state?.attributes?.unit_of_measurement,
+          state?.attributes?.timeslots,
+          state?.attributes?.week_timeslots,
+        ];
+      }),
+    );
   }
 
   findScheduleEntity(scheduleId = "zirkulationszeiten") {
@@ -628,6 +665,10 @@ class SchneidMr12HydraulicsCard extends HTMLElement {
           box-sizing: border-box;
           padding: 12px 18px 18px;
           overflow-x: auto;
+          overflow-y: auto;
+          -webkit-overflow-scrolling: touch;
+          overscroll-behavior: contain;
+          touch-action: pan-x pan-y;
         }
         svg {
           display: block;
@@ -783,6 +824,25 @@ class SchneidMr12HydraulicsCard extends HTMLElement {
         this.openScheduleEditor(element.dataset.scheduleId);
       });
     });
+
+    const scheme = this.shadowRoot.querySelector(".scheme");
+    if (scheme) {
+      scheme.scrollLeft = this._schemeScrollLeft;
+      scheme.scrollTop = this._schemeScrollTop;
+      scheme.addEventListener("scroll", () => {
+        this._schemeScrollLeft = scheme.scrollLeft;
+        this._schemeScrollTop = scheme.scrollTop;
+      }, { passive: true });
+      window.requestAnimationFrame(() => {
+        scheme.scrollLeft = this._schemeScrollLeft;
+        scheme.scrollTop = this._schemeScrollTop;
+        window.scrollTo({
+          left: this._pageScrollLeft,
+          top: this._pageScrollTop,
+          behavior: "auto",
+        });
+      });
+    }
   }
 
   buildSource() {
