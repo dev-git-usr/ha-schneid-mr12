@@ -31,6 +31,8 @@ async def async_setup_entry(hass, entry, async_add_entities):
         MR12BaseSensor_Temperature(coordinator, entry, "heat_meter_flow_temperature","heat meter flow temperature","heat_meter_flow_temperature"),
         MR12BaseSensor_Temperature(coordinator, entry, "heat_meter_return_temperature","heat meter return temperature", "heat_meter_return_temperature"),
         MR12BaseSensor_Temperature(coordinator, entry, "heat_meter_spread","heat meter spread","heat_meter_spread_temperature"),
+        
+        MR12PrimaryValvePositionSensor(coordinator, entry),
 
         MR12HeatMeterPowerSensor(coordinator, entry),
         MR12HeatMeterFlowSensor(coordinator, entry),
