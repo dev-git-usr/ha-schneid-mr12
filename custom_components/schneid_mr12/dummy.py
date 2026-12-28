@@ -13,17 +13,20 @@ def get_dummy_data() -> dict:
     return {
         "Boilerladetemperatur?": 54.0,
         "Boilderladezeiten": timeslots,
-        "Heizzeiten Heizkreis 1": {
-            day: timeslots
-            for day in (
-                "Monday",
-                "Tuesday",
-                "Wednesday",
-                "Thursday",
-                "Friday",
-                "Saturday",
-                "Sunday",
-            )
+        **{
+            f"Heizzeiten Heizkreis {circuit_number}": {
+                day: timeslots
+                for day in (
+                    "Monday",
+                    "Tuesday",
+                    "Wednesday",
+                    "Thursday",
+                    "Friday",
+                    "Saturday",
+                    "Sunday",
+                )
+            }
+            for circuit_number in range(1, 8)
         },
         "Anpassung_Tag_alle": 0.0,
         "Anpassung_Nacht_alle": -2.0,

@@ -14,6 +14,14 @@ from .const import CONF_NAME, DOMAIN
 async def async_setup_entry(hass, entry, async_add_entities):
     coordinator = hass.data[DOMAIN][entry.entry_id]["coordinator"]
     entities = [
+        MR12TimeslotSensor(
+            coordinator,
+            entry,
+            "Boilderladezeiten",
+            "Boilerladezeiten",
+            "boiler_charge_times",
+            444,
+        ),
         MR12BaseSensor_Temperature(coordinator, entry, "outside_temperature", "outside temperature", "outside_temperature"),
         MR12BaseSensor_Temperature(coordinator, entry, "primary_return_temperature","primary return temperature","primary_return_temperature"),
         MR12BaseSensor_Temperature(coordinator, entry, "secondary_flow_temperature", "secondary flow temperature","secondary_flow_temperature"),
@@ -113,6 +121,16 @@ async def async_setup_entry(hass, entry, async_add_entities):
                 ),
             ]
         )
+        schedule_key = f"Heizzeiten Heizkreis {circuit_number}"
+        if schedule_key in coordinator.data:
+            entities.append(
+                MR12HeatingTimesSensor(
+                    coordinator,
+                    entry,
+                    circuit_number,
+                    schedule_key,
+                )
+            )
 
     base_modules = coordinator.data.get("basemodules") or {}
     temperature_keys = {
@@ -179,6 +197,84 @@ class MR12BaseSensor(CoordinatorEntity, SensorEntity):
             manufacturer="SCHNEID",
             model="MR12",
         )
+
+class MR12TimeslotSensor(MR12BaseSensor):
+    _attr_icon = "mdi:clock-outline"
+
+    def __init__(
+        self,
+        coordinator,
+        entry,
+        data_key: str,
+        name: str,
+        schedule_id: str,
+        parameter_index: int,
+    ) -> None:
+        super().__init__(
+            coordinator,
+            entry,
+            schedule_id,
+            name,
+        )
+        self._data_key = data_key
+        self._schedule_id = schedule_id
+        self._parameter_index = parameter_index
+        self._entry_id = entry.entry_id
+        self._data_key = data_key
+
+    @staticmethod
+    def _format_slot(slot):
+        start = slot.get("start") if isinstance(slot, dict) else None
+        end = slot.get("end") if isinstance(slot, dict) else None
+        start_text = start.strftime("%H:%M") if hasattr(start, "strftime") else str(start or "")
+        end_text = end.strftime("%H:%M") if hasattr(end, "strftime") else str(end or "")
+        if not start_text or not end_text:
+            return None
+        if start_text == "00:00" and end_text == "00:00":
+            return None
+        return f"{start_text}-{end_text}"
+
+    @property
+    def native_value(self):
+        value = self.coordinator.data.get(self._data_key)
+        if not isinstance(value, list):
+            return "aus"
+        ranges = [
+            formatted
+            for formatted in (self._format_slot(slot) for slot in value)
+            if formatted
+        ]
+        return ", ".join(ranges) if ranges else "aus"
+
+    @property
+    def extra_state_attributes(self):
+        value = self.coordinator.data.get(self._data_key)
+        slots = []
+        if isinstance(value, list):
+            for slot in value[:3]:
+                if not isinstance(slot, dict):
+                    slots.append({"start": "00:00", "end": "00:00"})
+                    continue
+                start = slot.get("start")
+                end = slot.get("end")
+                slots.append(
+                    {
+                        "start": start.strftime("%H:%M") if hasattr(start, "strftime") else str(start or "00:00"),
+                        "end": end.strftime("%H:%M") if hasattr(end, "strftime") else str(end or "00:00"),
+                    }
+                )
+        while len(slots) < 3:
+            slots.append({"start": "00:00", "end": "00:00"})
+        return {
+            "schedule_type": "timeslots",
+            "schedule_id": self._schedule_id,
+            "parameter_index": self._parameter_index,
+            "entry_id": self._entry_id,
+            "data_key": self._data_key,
+            "timeslots": slots,
+            "max_timeslots": 3,
+        }
+
 
 class MR12BaseSensor_Temperature(MR12BaseSensor):
     _attr_device_class = SensorDeviceClass.TEMPERATURE
@@ -279,6 +375,92 @@ class MR12HeatMeterSerialnumberSensor(MR12BaseSensor):
         return self.coordinator.data.get("heat_meter_serialnumber")
 
 
+class MR12HeatingTimesSensor(MR12BaseSensor):
+    _attr_icon = "mdi:clock-outline"
+
+    _DAYS = (
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+        "Sunday",
+    )
+
+    def __init__(
+        self,
+        coordinator,
+        entry,
+        circuit_number: int,
+        data_key: str,
+    ) -> None:
+        super().__init__(
+            coordinator,
+            entry,
+            f"heating_circuit_{circuit_number}_times",
+            f"Heizzeiten Heizkreis {circuit_number}",
+        )
+        self._circuit_number = circuit_number
+        self._data_key = data_key
+        self._entry_id = entry.entry_id
+
+    @staticmethod
+    def _format_time(value):
+        if hasattr(value, "strftime"):
+            return value.strftime("%H:%M")
+        text = str(value or "")
+        return text if text else "00:00"
+
+    def _week_slots(self):
+        value = self.coordinator.data.get(self._data_key)
+        week = {}
+        if not isinstance(value, dict):
+            value = {}
+        for day in self._DAYS:
+            slots = []
+            day_value = value.get(day)
+            if isinstance(day_value, list):
+                for slot in day_value[:3]:
+                    if not isinstance(slot, dict):
+                        slots.append({"start": "00:00", "end": "00:00"})
+                        continue
+                    slots.append(
+                        {
+                            "start": self._format_time(slot.get("start")),
+                            "end": self._format_time(slot.get("end")),
+                        }
+                    )
+            while len(slots) < 3:
+                slots.append({"start": "00:00", "end": "00:00"})
+            week[day] = slots
+        return week
+
+    @property
+    def native_value(self):
+        week = self._week_slots()
+        monday = week["Monday"]
+        ranges = []
+        for slot in monday:
+            if slot["start"] != "00:00" or slot["end"] != "00:00":
+                ranges.append(f"{slot['start']}-{slot['end']}")
+        return ", ".join(ranges) if ranges else "aus"
+
+    @property
+    def extra_state_attributes(self):
+        week = self._week_slots()
+        return {
+            "schedule_type": "timeslots",
+            "schedule_id": f"heating_times_{self._circuit_number}",
+            "parameter_index": 612 + ((self._circuit_number - 1) * 84),
+            "entry_id": self._entry_id,
+            "data_key": self._data_key,
+            "week_timeslots": week,
+            "days": list(self._DAYS),
+            "max_timeslots": 3,
+        }
+
+
 class MR12HeatingCircuitSensor(MR12BaseSensor):
     def __init__(
         self,
@@ -375,6 +557,7 @@ class MR12BaseModuleSensor(MR12BaseSensor):
         )
         self._module_key = module_key
         self._data_key = data_key
+        self._entry_id = entry.entry_id
         self._attr_unique_id = (
             f"{entry.entry_id}_basemodule_{module_key.lower()}_{data_key}"
         )
@@ -402,9 +585,54 @@ class MR12BaseModuleSensor(MR12BaseSensor):
         base_modules = self.coordinator.data.get("basemodules") or {}
         module = base_modules.get(self._module_key, {})
         value = module.get(self._data_key)
+        if self._data_key == "zirkulationszeiten" and isinstance(value, list):
+            ranges = []
+            for slot in value:
+                if not isinstance(slot, dict):
+                    continue
+                start = slot.get("start")
+                end = slot.get("end")
+                start_text = start.strftime("%H:%M") if hasattr(start, "strftime") else str(start or "")
+                end_text = end.strftime("%H:%M") if hasattr(end, "strftime") else str(end or "")
+                if start_text and end_text and (start_text != "00:00" or end_text != "00:00"):
+                    ranges.append(f"{start_text}-{end_text}")
+            return ", ".join(ranges) if ranges else "aus"
         if isinstance(value, (dict, list)):
             return str(value)
         return value
+
+    @property
+    def extra_state_attributes(self):
+        base_modules = self.coordinator.data.get("basemodules") or {}
+        module = base_modules.get(self._module_key, {})
+        value = module.get(self._data_key)
+        if self._data_key != "zirkulationszeiten" or not isinstance(value, list):
+            return {}
+
+        slots = []
+        for slot in value[:3]:
+            if not isinstance(slot, dict):
+                slots.append({"start": "00:00", "end": "00:00"})
+                continue
+            start = slot.get("start")
+            end = slot.get("end")
+            slots.append(
+                {
+                    "start": start.strftime("%H:%M") if hasattr(start, "strftime") else str(start or "00:00"),
+                    "end": end.strftime("%H:%M") if hasattr(end, "strftime") else str(end or "00:00"),
+                }
+            )
+        while len(slots) < 3:
+            slots.append({"start": "00:00", "end": "00:00"})
+        return {
+            "schedule_type": "timeslots",
+            "schedule_id": "zirkulationszeiten",
+            "parameter_index": 468,
+            "entry_id": self._entry_id,
+            "module_key": self._module_key,
+            "timeslots": slots,
+            "max_timeslots": 3,
+        }
 
 
 class MR12BaseModuleTemperatureSensor(MR12BaseModuleSensor):

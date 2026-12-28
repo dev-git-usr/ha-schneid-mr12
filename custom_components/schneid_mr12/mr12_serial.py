@@ -266,6 +266,62 @@ class MR12SerialClient:
             raise TimeoutError("No valid S acknowledgement received")
         return frame
 
+    @staticmethod
+    def _timeslot_to_hhmm(value: str) -> int:
+        if not isinstance(value, str):
+            raise ValueError("Time values must use HH:MM format")
+        parts = value.strip().split(":")
+        if len(parts) != 2:
+            raise ValueError("Time values must use HH:MM format")
+        try:
+            hour = int(parts[0])
+            minute = int(parts[1])
+        except ValueError as exc:
+            raise ValueError("Time values must use HH:MM format") from exc
+        if not 0 <= hour <= 23 or not 0 <= minute <= 59:
+            raise ValueError("Time values must be between 00:00 and 23:59")
+        return (hour * 100) + minute
+
+    def set_timeslots(
+        self,
+        start_parameter: int,
+        slots: list[dict],
+        response_timeout: float = 5.0,
+    ) -> None:
+        if not 0 <= start_parameter <= 0xFFFF:
+            raise ValueError("Start parameter must be between 0 and 65535")
+        if not isinstance(slots, list) or not 1 <= len(slots) <= 3:
+            raise ValueError("Between 1 and 3 timeslots are supported")
+
+        normalized = []
+        for slot in slots:
+            if not isinstance(slot, dict) or "start" not in slot or "end" not in slot:
+                raise ValueError("Each timeslot needs start and end values")
+            start = self._timeslot_to_hhmm(slot["start"])
+            end = self._timeslot_to_hhmm(slot["end"])
+            normalized.append((start, end))
+
+        while len(normalized) < 3:
+            normalized.append((0, 0))
+
+        ser = self._require_serial()
+        for slot_index, (start, end) in enumerate(normalized):
+            parameter = start_parameter + (slot_index * 4)
+            for value in (start, end):
+                request = build_set_value_request(
+                    self.address,
+                    parameter,
+                    value,
+                )
+                ser.reset_read_buffer()
+                ser.reset_write_buffer()
+                ser.write(request)
+                ser.flush()
+                frame = self.receive_frame("S", timeout=response_timeout)
+                if frame is None:
+                    raise TimeoutError("No valid S acknowledgement received")
+                parameter += 2
+
     def read_data(self) -> dict:
         s_frame, l_frame = self.read_frames()
         raw_data = bytearray()
@@ -335,7 +391,8 @@ class MR12SerialClient:
         result: dict = {
             "Boilerladetemperatur?": read_integer(160, divider=1),
             "Boilderladezeiten": read_timeslot_array(444),
-            "Heizzeiten Heizkreis 1": read_heating_times(612),
+            "Heizzeiten Heizkreis 1":   read_heating_times(612 ),
+
             "Anpassung_Tag_alle": read_integer(426, divider=10,signed=True),
             "Anpassung_Nacht_alle": read_integer(428, divider=10,signed=True),
             "Anpassung_Tag_1": read_integer(514, divider=10,signed=True),

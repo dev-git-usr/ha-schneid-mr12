@@ -13,6 +13,7 @@ class SchneidMr12HydraulicsCard extends HTMLElement {
     storageSetpoint: "sensor.mr12_storage_setpoint_temperature",
     boilerCharge: "sensor.mr12_boiler_charge_status",
     circulation: "sensor.mr12_circulation_pump_status",
+    boilerChargeSchedule: "",
     heatPower: "sensor.mr12_heat_meter_power",
     heatFlow: "sensor.mr12_heat_meter_flow",
     heatEnergy: "sensor.mr12_heat_meter_total_energy",
@@ -21,6 +22,7 @@ class SchneidMr12HydraulicsCard extends HTMLElement {
     heatMeterFlowTemperature: "sensor.mr12_heat_meter_flow_temperature",
     heatMeterReturnTemperature: "sensor.mr12_heat_meter_return_temperature",
     heatMeterSpread: "sensor.mr12_heat_meter_spread",
+    circulationSchedule: "",
   };
 
   static DEFAULT_BOILER = {
@@ -32,6 +34,8 @@ class SchneidMr12HydraulicsCard extends HTMLElement {
       setpoint: "sensor.mr12_storage_setpoint_temperature",
       charge_pump: "sensor.mr12_boiler_charge_status",
       circulation_pump: "sensor.mr12_circulation_pump_status",
+      circulation_schedule: "",
+      charge_schedule: "",
     },
   };
 
@@ -43,6 +47,7 @@ class SchneidMr12HydraulicsCard extends HTMLElement {
       mixer: "sensor.mr12_heating_circuit_1_mixer_status",
       flow: "sensor.mr12_heating_circuit_1_flow_temperature",
       setpoint: "sensor.mr12_heating_circuit_1_setpoint_temperature",
+      schedule: "",
     },
   ];
 
@@ -98,12 +103,20 @@ class SchneidMr12HydraulicsCard extends HTMLElement {
           legacyEntities.boilerCharge ?? defaultBoiler.entities.charge_pump,
         circulation_pump: configuredBoilerEntities.circulation_pump ??
           legacyEntities.circulation ?? defaultBoiler.entities.circulation_pump,
+        circulation_schedule: configuredBoilerEntities.circulation_schedule ??
+          legacyEntities.circulationSchedule ??
+          defaultBoiler.entities.circulation_schedule,
+        charge_schedule: configuredBoilerEntities.charge_schedule ??
+          legacyEntities.boilerChargeSchedule ??
+          defaultBoiler.entities.charge_schedule,
       },
     };
     entities.storage = boiler.entities.storage;
     entities.storageSetpoint = boiler.entities.setpoint;
     entities.boilerCharge = boiler.entities.charge_pump;
     entities.circulation = boiler.entities.circulation_pump;
+    entities.circulationSchedule = boiler.entities.circulation_schedule;
+    entities.boilerChargeSchedule = boiler.entities.charge_schedule;
 
     const configuredCircuits = Array.isArray(config.heating_circuits)
       ? config.heating_circuits
@@ -119,6 +132,7 @@ class SchneidMr12HydraulicsCard extends HTMLElement {
           mixer: configured.mixer || "",
           flow: configured.flow || "",
           setpoint: configured.setpoint || "",
+          schedule: configured.schedule || "",
         };
       }
       if (index === 0) {
@@ -133,6 +147,7 @@ class SchneidMr12HydraulicsCard extends HTMLElement {
             "sensor.mr12_heating_circuit_1_flow_temperature",
           setpoint: legacyEntities.heatingSetpoint ||
             "sensor.mr12_heating_circuit_1_setpoint_temperature",
+          schedule: legacyEntities.heatingSchedule1 || "",
         };
       }
       return {
@@ -142,6 +157,7 @@ class SchneidMr12HydraulicsCard extends HTMLElement {
         mixer: "",
         flow: "",
         setpoint: "",
+        schedule: "",
       };
     });
 
@@ -168,6 +184,9 @@ class SchneidMr12HydraulicsCard extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
+    if (this.shadowRoot?.querySelector(".schedule-editor-dialog")) {
+      return;
+    }
     this.render();
   }
 
@@ -205,9 +224,44 @@ class SchneidMr12HydraulicsCard extends HTMLElement {
   get entityIds() {
     const ids = Object.values(this._config.entities || {}).filter(Boolean);
     for (const circuit of this._config.heating_circuits || []) {
-      ids.push(circuit.pump, circuit.mixer, circuit.flow, circuit.setpoint);
+      ids.push(circuit.pump, circuit.mixer, circuit.flow, circuit.setpoint, circuit.schedule);
     }
     return [...new Set(ids.filter(Boolean))];
+  }
+
+  findScheduleEntity(scheduleId = "zirkulationszeiten") {
+    if (scheduleId.startsWith("heating_times_")) {
+      const circuitNumber = Number(scheduleId.replace("heating_times_", ""));
+      const circuit = this._config?.heating_circuits?.[circuitNumber - 1];
+      if (circuit?.schedule) return circuit.schedule;
+    }
+    const configured = scheduleId === "boiler_charge_times"
+      ? (this._config?.boiler?.entities?.charge_schedule ||
+        this._config?.entities?.boilerChargeSchedule)
+      : (this._config?.boiler?.entities?.circulation_schedule ||
+        this._config?.entities?.circulationSchedule);
+    if (configured) return configured;
+    if (!this._hass?.states) return "";
+    return Object.entries(this._hass.states).find(([, state]) =>
+      state.attributes?.schedule_type === "timeslots" &&
+      state.attributes?.schedule_id === scheduleId
+    )?.[0] || "";
+  }
+
+  getScheduleSlots(entityId, dayName = "") {
+    const state = this._hass?.states?.[entityId];
+    const attributes = state?.attributes || {};
+    const week = attributes.week_timeslots;
+    const slots = dayName && week?.[dayName]
+      ? week[dayName]
+      : (Array.isArray(attributes.timeslots) ? attributes.timeslots : []);
+    return Array.from({ length: 3 }, (_, index) => {
+      const slot = slots[index];
+      return {
+        start: slot?.start && slot.start !== "None" ? slot.start : "00:00",
+        end: slot?.end && slot.end !== "None" ? slot.end : "00:00",
+      };
+    });
   }
 
   state(entityId) {
@@ -266,6 +320,11 @@ class SchneidMr12HydraulicsCard extends HTMLElement {
 
   openMoreInfo(entityId) {
     if (!entityId) return;
+    const state = this._hass?.states?.[entityId];
+    if (state?.attributes?.schedule_type === "timeslots") {
+      this.openScheduleEditor(entityId);
+      return;
+    }
     this.dispatchEvent(
       new CustomEvent("hass-more-info", {
         detail: { entityId },
@@ -273,6 +332,224 @@ class SchneidMr12HydraulicsCard extends HTMLElement {
         composed: true,
       }),
     );
+  }
+
+  openScheduleEditor(entityId) {
+    if (!entityId) return;
+    const existing = this.shadowRoot.querySelector(".schedule-editor-dialog");
+    if (existing) existing.remove();
+
+    const state = this._hass.states[entityId];
+    const friendlyName = state?.attributes?.friendly_name || "Zirkulationszeiten";
+    const attributes = state?.attributes || {};
+    const days = Array.isArray(attributes.days) ? attributes.days : [];
+    const dayNames = {
+      Monday: "Montag",
+      Tuesday: "Dienstag",
+      Wednesday: "Mittwoch",
+      Thursday: "Donnerstag",
+      Friday: "Freitag",
+      Saturday: "Samstag",
+      Sunday: "Sonntag",
+    };
+    const firstDay = days[0] || "";
+    const slots = this.getScheduleSlots(entityId, firstDay);
+    const dialog = document.createElement("div");
+    dialog.className = "schedule-editor-dialog";
+    dialog.innerHTML = `
+      <style>
+        .schedule-editor-backdrop {
+          position: absolute;
+          inset: 0;
+          z-index: 20;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: 16px;
+          box-sizing: border-box;
+          background: rgba(0, 0, 0, 0.42);
+        }
+        .schedule-editor {
+          width: min(440px, 100%);
+          border-radius: 12px;
+          background: var(--ha-card-background, var(--card-background-color));
+          color: var(--primary-text-color);
+          box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+        }
+        .schedule-editor-header {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          padding: 16px 18px 10px;
+        }
+        .schedule-editor-header strong { font-size: 18px; }
+        .schedule-close, .schedule-save {
+          border: 0;
+          border-radius: 4px;
+          min-height: 36px;
+          cursor: pointer;
+        }
+        .schedule-close {
+          background: transparent;
+          color: var(--primary-text-color);
+          min-width: 36px;
+        }
+        .schedule-editor-body {
+          display: grid;
+          gap: 10px;
+          padding: 8px 18px 18px;
+        }
+        .schedule-row {
+          display: grid;
+          grid-template-columns: 74px 1fr 18px 1fr;
+          align-items: center;
+          gap: 8px;
+        }
+        .schedule-row input {
+          width: 100%;
+          min-height: 40px;
+          box-sizing: border-box;
+          border: 1px solid var(--divider-color);
+          border-radius: 4px;
+          background: var(--card-background-color);
+          color: var(--primary-text-color);
+          padding: 8px;
+        }
+        .schedule-day select {
+          width: 100%;
+          min-height: 40px;
+          box-sizing: border-box;
+          border: 1px solid var(--divider-color);
+          border-radius: 4px;
+          background: var(--card-background-color);
+          color: var(--primary-text-color);
+          padding: 8px;
+        }
+        .schedule-actions {
+          display: flex;
+          align-items: center;
+          justify-content: flex-end;
+          gap: 10px;
+          margin-top: 6px;
+        }
+        .schedule-save {
+          background: var(--primary-color);
+          color: var(--text-primary-color, white);
+          padding: 8px 16px;
+        }
+        .schedule-status {
+          min-height: 18px;
+          color: var(--secondary-text-color);
+          font-size: 13px;
+        }
+        @media (max-width: 700px) {
+          .schedule-row { grid-template-columns: 58px 1fr 12px 1fr; }
+        }
+      </style>
+      <div class="schedule-editor-backdrop">
+        <div class="schedule-editor" role="dialog" aria-modal="true"
+             aria-label="${this.escapeHtml(friendlyName)}">
+          <div class="schedule-editor-header">
+            <strong>${this.escapeHtml(friendlyName)}</strong>
+            <button class="schedule-close" type="button" aria-label="Schliessen">x</button>
+          </div>
+          <div class="schedule-editor-body">
+            ${days.length ? `
+              <div class="schedule-day">
+                <label for="schedule-day">Wochentag</label>
+                <select id="schedule-day">
+                  ${days.map((day, index) =>
+                    `<option value="${index}" data-day="${day}">
+                      ${dayNames[day] || day}
+                    </option>`
+                  ).join("")}
+                </select>
+              </div>
+            ` : ""}
+            ${slots.map((slot, index) => `
+              <div class="schedule-row">
+                <label for="schedule-${index}">Bereich ${index + 1}</label>
+                <input id="schedule-${index}" type="time"
+                       value="${slot.start === "00:00" ? "" : this.escapeHtml(slot.start)}">
+                <span aria-hidden="true">-</span>
+                <input id="schedule-end-${index}" type="time"
+                       value="${slot.end === "00:00" ? "" : this.escapeHtml(slot.end)}">
+              </div>
+            `).join("")}
+            <div class="schedule-status"></div>
+            <div class="schedule-actions">
+              <button class="schedule-save" type="button">Speichern</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+    this.shadowRoot.append(dialog);
+
+    const close = () => {
+      dialog.remove();
+      this.render();
+    };
+    dialog.querySelector(".schedule-close").addEventListener("click", close);
+    dialog.querySelector(".schedule-editor-backdrop").addEventListener("click", (event) => {
+      if (event.target === event.currentTarget) close();
+    });
+
+    const daySelect = dialog.querySelector("#schedule-day");
+    if (daySelect) {
+      daySelect.addEventListener("change", (event) => {
+        const selectedOption = event.target.selectedOptions[0];
+        const dayName = selectedOption?.dataset?.day || "";
+        const daySlots = this.getScheduleSlots(entityId, dayName);
+        for (let index = 0; index < 3; index++) {
+          const slot = daySlots[index];
+          dialog.querySelector(`#schedule-${index}`).value =
+            slot.start === "00:00" ? "" : slot.start;
+          dialog.querySelector(`#schedule-end-${index}`).value =
+            slot.end === "00:00" ? "" : slot.end;
+        }
+      });
+    }
+
+    dialog.querySelector(".schedule-save").addEventListener("click", async (event) => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      const status = dialog.querySelector(".schedule-status");
+      status.textContent = "";
+      const editedSlots = [];
+
+      for (let index = 0; index < 3; index++) {
+        const start = dialog.querySelector(`#schedule-${index}`).value;
+        const end = dialog.querySelector(`#schedule-end-${index}`).value;
+        if (!start && !end) {
+          editedSlots.push({ start: "00:00", end: "00:00" });
+          continue;
+        }
+        if (!start || !end) {
+          status.textContent = "Bitte Start und Ende des Bereichs angeben.";
+          button.disabled = false;
+          return;
+        }
+        editedSlots.push({ start, end });
+      }
+
+      try {
+        const serviceData = {
+          entity_id: entityId,
+          slots: editedSlots,
+        };
+        if (daySelect) {
+          serviceData.day = Number(daySelect.value);
+        }
+        await this._hass.callService("schneid_mr12", "set_timeslots", serviceData);
+        status.textContent = "Zeitplan gespeichert.";
+        window.setTimeout(close, 500);
+      } catch (err) {
+        status.textContent = err?.message || "Speichern fehlgeschlagen.";
+        button.disabled = false;
+      }
+    });
   }
 
   escapeHtml(value) {
@@ -323,6 +600,7 @@ class SchneidMr12HydraulicsCard extends HTMLElement {
       <style>
         :host {
           display: block;
+          position: relative;
           --mr12-supply: #c0392b;
           --mr12-return: #176b87;
           --mr12-border: #526875;
@@ -431,6 +709,10 @@ class SchneidMr12HydraulicsCard extends HTMLElement {
           filter: brightness(1.05);
           outline: none;
         }
+        [data-schedule-id] { cursor: pointer; }
+        [data-schedule-id]:hover rect {
+          fill-opacity: 0.22;
+        }
         @media (max-width: 700px) {
           .scheme { min-height: 300px; padding: 8px; }
           .header-status { display: none; }
@@ -492,6 +774,13 @@ class SchneidMr12HydraulicsCard extends HTMLElement {
         event.preventDefault();
         event.stopPropagation();
         this.openMoreInfo(element.dataset.entityId);
+      });
+    });
+    this.shadowRoot.querySelectorAll("[data-schedule-id]").forEach((element) => {
+      element.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        this.openScheduleEditor(element.dataset.scheduleId);
       });
     });
   }
@@ -679,6 +968,8 @@ class SchneidMr12HydraulicsCard extends HTMLElement {
     const setpointEntity = boiler.entities.setpoint;
     const pumpEntity = boiler.entities.charge_pump;
     const circulationEntity = boiler.entities.circulation_pump;
+    const scheduleEntity = this.findScheduleEntity("zirkulationszeiten");
+    const chargeScheduleEntity = this.findScheduleEntity("boiler_charge_times");
     const pumpActive = this.isActive(pumpEntity);
     const pumpX = x + 65;
     const pumpY = 381.3878563;
@@ -711,6 +1002,18 @@ class SchneidMr12HydraulicsCard extends HTMLElement {
           ${this.escapeHtml(this.formatStatus(pumpEntity))}
         </text>
       </g>
+      ${chargeScheduleEntity ? `
+        <g data-schedule-id="${this.escapeHtml(chargeScheduleEntity)}" role="button"
+           aria-label="Boilerladezeiten bearbeiten">
+          <rect x="${x + 16}" y="530.38785" width="${width - 32}" height="26"
+                rx="6" fill="var(--primary-color)" fill-opacity="0.12"
+                stroke="var(--primary-color)" stroke-width="1"/>
+          <text x="${x + width / 2}" y="547.38785" text-anchor="middle"
+                class="small" fill="var(--primary-color)">
+            Boilerladezeiten bearbeiten
+          </text>
+        </g>
+      ` : ""}
 
       <g data-entity-id="${this.escapeHtml(storageEntity)}">
         <path d="M${479.87126 + xOffset} 355.56216
@@ -728,6 +1031,18 @@ class SchneidMr12HydraulicsCard extends HTMLElement {
           Soll ${this.escapeHtml(this.formatValue(setpointEntity, "°C"))}
         </text>
       </g>
+      ${scheduleEntity ? `
+        <g data-schedule-id="${this.escapeHtml(scheduleEntity)}" role="button"
+           aria-label="Zirkulationszeiten bearbeiten">
+          <rect x="${x + 16}" y="562.38785" width="${width - 32}" height="26"
+                rx="6" fill="var(--primary-color)" fill-opacity="0.12"
+                stroke="var(--primary-color)" stroke-width="1"/>
+          <text x="${x + width / 2}" y="579.38785" text-anchor="middle"
+                class="small" fill="var(--primary-color)">
+            Zirkulationszeiten bearbeiten
+          </text>
+        </g>
+      ` : ""}
 
       ${circulationEnabled ? `
         <path d="M${circulationX - 45} ${circulationY} H${circulationX - 22}"
@@ -761,6 +1076,7 @@ class SchneidMr12HydraulicsCard extends HTMLElement {
     const mixerValue = String(this.state(circuit.mixer)).trim().toLowerCase();
     const mixerOpen = mixerValue.includes("auf");
     const mixerClass = mixerOpen ? "pid-open" : "pid-closed";
+    const scheduleEntity = this.findScheduleEntity(`heating_times_${index + 1}`);
     const valveX = x + 55;
     const valveY = 376.3878563;
     const pumpX = x + 145;
@@ -823,6 +1139,18 @@ class SchneidMr12HydraulicsCard extends HTMLElement {
           Soll ${this.escapeHtml(this.formatValue(circuit.setpoint, "°C"))}
         </text>
       </g>
+      ${scheduleEntity ? `
+        <g data-schedule-id="${this.escapeHtml(scheduleEntity)}" role="button"
+           aria-label="Heizzeiten bearbeiten">
+          <rect x="${x + 16}" y="530.38785" width="${width - 32}" height="26"
+                rx="6" fill="var(--primary-color)" fill-opacity="0.12"
+                stroke="var(--primary-color)" stroke-width="1"/>
+          <text x="${x + width / 2}" y="547.38785" text-anchor="middle"
+                class="small" fill="var(--primary-color)">
+            Heizzeiten bearbeiten
+          </text>
+        </g>
+      ` : ""}
       </g>
     `;
   }
@@ -833,6 +1161,7 @@ class SchneidMr12HydraulicsEditor extends HTMLElement {
     super();
     this.attachShadow({ mode: "open" });
     this._config = this.createDefaultEditorConfig();
+    this._rendered = false;
   }
 
   createDefaultEditorConfig() {
@@ -875,6 +1204,12 @@ class SchneidMr12HydraulicsEditor extends HTMLElement {
           safeConfig.entities?.boilerCharge ?? boilerDefaults.entities.charge_pump,
         circulation_pump: rawBoilerEntities.circulation_pump ??
           safeConfig.entities?.circulation ?? boilerDefaults.entities.circulation_pump,
+         circulation_schedule: rawBoilerEntities.circulation_schedule ??
+           safeConfig.entities?.circulationSchedule ??
+           boilerDefaults.entities.circulation_schedule,
+         charge_schedule: rawBoilerEntities.charge_schedule ??
+           safeConfig.entities?.boilerChargeSchedule ??
+           boilerDefaults.entities.charge_schedule,
       },
     };
     const entities = {
@@ -884,6 +1219,8 @@ class SchneidMr12HydraulicsEditor extends HTMLElement {
       storageSetpoint: boiler.entities.setpoint,
       boilerCharge: boiler.entities.charge_pump,
       circulation: boiler.entities.circulation_pump,
+      circulationSchedule: boiler.entities.circulation_schedule,
+      boilerChargeSchedule: boiler.entities.charge_schedule,
     };
     const baseCircuits = Array.isArray(safeConfig.heating_circuits)
       ? safeConfig.heating_circuits
@@ -907,6 +1244,7 @@ class SchneidMr12HydraulicsEditor extends HTMLElement {
             "sensor.mr12_heating_circuit_1_flow_temperature",
           setpoint: safeConfig.entities?.heatingSetpoint ||
             "sensor.mr12_heating_circuit_1_setpoint_temperature",
+          schedule: safeConfig.entities?.heatingSchedule1 || "",
         };
       }
       return {
@@ -916,6 +1254,7 @@ class SchneidMr12HydraulicsEditor extends HTMLElement {
         mixer: "",
         flow: "",
         setpoint: "",
+        schedule: "",
       };
     });
 
@@ -929,11 +1268,19 @@ class SchneidMr12HydraulicsEditor extends HTMLElement {
       entities,
       heating_circuits: circuits,
     };
+    if (this._hass && !this._rendered) {
+      this.render();
+    }
   }
 
   set hass(hass) {
     this._hass = hass;
-    if (this._config) this.render();
+    this.shadowRoot.querySelectorAll("ha-entity-picker").forEach((picker) => {
+      picker.hass = hass;
+    });
+    if (this._config && !this._rendered) {
+      this.render();
+    }
   }
 
   updateConfig(patch) {
@@ -957,6 +1304,7 @@ class SchneidMr12HydraulicsEditor extends HTMLElement {
 
   render() {
     if (!this._hass) return;
+    this._rendered = true;
 
     const count = Math.max(
       1,
@@ -1058,6 +1406,7 @@ class SchneidMr12HydraulicsEditor extends HTMLElement {
       storageSetpoint: boiler.entities.setpoint,
       boilerCharge: boiler.entities.charge_pump,
       circulation: boiler.entities.circulation_pump,
+      circulationSchedule: boiler.entities.circulation_schedule,
     };
     this.updateConfig({
       boiler,
@@ -1174,6 +1523,8 @@ class SchneidMr12HydraulicsEditor extends HTMLElement {
       ["setpoint", "Speicher-Solltemperatur"],
       ["charge_pump", "Boilerladepumpe"],
       ["circulation_pump", "Zirkulationspumpe"],
+      ["circulation_schedule", "Zirkulationszeiten"],
+      ["charge_schedule", "Boilerladezeiten"],
     ];
     const grid = container.querySelector("#boiler-fields");
     for (const [field, label] of fields) {
@@ -1208,6 +1559,7 @@ class SchneidMr12HydraulicsEditor extends HTMLElement {
         mixer: "",
         flow: "",
         setpoint: "",
+        schedule: "",
       };
       const wrapper = document.createElement("div");
       wrapper.className = "section";
@@ -1243,6 +1595,7 @@ class SchneidMr12HydraulicsEditor extends HTMLElement {
         ["mixer", "Mischer"],
         ["flow", "Vorlauftemperatur"],
         ["setpoint", "Solltemperatur"],
+        ["schedule", "Heizzeiten"],
       ];
       const grid = wrapper.querySelector(`#circuit-fields-${index}`);
       for (const [field, label] of fields) {
