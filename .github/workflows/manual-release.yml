@@ -1,0 +1,102 @@
+name: Create HACS release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (for example 0.1.32 or v0.1.32); must match manifest.json"
+        required: true
+        type: string
+      draft:
+        description: "Create the GitHub release as a draft"
+        required: true
+        default: false
+        type: boolean
+      prerelease:
+        description: "Mark the GitHub release as a prerelease"
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hacs-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release from main
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Validate version
+        id: version
+        shell: bash
+        env:
+          REQUESTED_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+
+          version="${REQUESTED_VERSION#v}"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid version '$REQUESTED_VERSION'. Use a semantic version such as 0.1.32."
+            exit 1
+          fi
+
+          manifest_version="$(python3 -c 'import json; print(json.load(open("custom_components/schneid_mr12/manifest.json", encoding="utf-8"))["version"])')"
+          if [[ "$version" != "$manifest_version" ]]; then
+            echo "::error::Requested version '$version' does not match manifest.json version '$manifest_version'."
+            exit 1
+          fi
+
+          tag="v${version}"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+            echo "::error::Tag $tag already exists."
+            exit 1
+          fi
+
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Create HACS ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          zip -r ha-schneid-mr12.zip custom_components/schneid_mr12 \
+            -x '*.pyc' '*__pycache__*' '*.DS_Store'
+          unzip -t ha-schneid-mr12.zip
+
+      - name: Create GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+
+          args=(
+            release create "$TAG"
+            ha-schneid-mr12.zip
+            --repo "$GITHUB_REPOSITORY"
+            --target main
+            --title "SCHNEID MR12 $TAG"
+            --generate-notes
+          )
+
+          if [[ "${{ inputs.draft }}" == "true" ]]; then
+            args+=(--draft)
+          fi
+
+          if [[ "${{ inputs.prerelease }}" == "true" ]]; then
+            args+=(--prerelease)
+          fi
+
+          gh "${args[@]}"
