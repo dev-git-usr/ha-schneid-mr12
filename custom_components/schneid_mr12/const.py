@@ -1,4 +1,5 @@
 DOMAIN = "schneid_mr12"
+PLATFORMS = ("sensor", "select")
 CONF_PORT = "port"
 CONF_BAUDRATE = "baudrate"
 DEFAULT_BAUDRATE = 38400

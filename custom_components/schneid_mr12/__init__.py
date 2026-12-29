@@ -19,6 +19,7 @@ from .const import (
     CONF_NAME,
     CONF_PORT,
     DOMAIN,
+    PLATFORMS,
     DEFAULT_ADDRESS,
     DEFAULT_BAUDRATE,
 )
@@ -267,18 +268,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         "name": entry_name,
         "dummy_mode": dummy_mode,
     }
-    await hass.config_entries.async_forward_entry_setups(
-        entry,
-        ["sensor", "select"],
-    )
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    unloaded = await hass.config_entries.async_forward_entry_unload(
-        entry,
-        ["sensor", "select"],
-    )
+    unloaded = True
+    for platform in PLATFORMS:
+        if not await hass.config_entries.async_forward_entry_unload(entry, platform):
+            unloaded = False
     if unloaded:
         entry_data = hass.data[DOMAIN].pop(entry.entry_id)
         client = entry_data["client"]
