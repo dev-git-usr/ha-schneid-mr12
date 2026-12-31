@@ -324,9 +324,11 @@ class MR12SerialClient:
 
     def read_data(self) -> dict:
         s_frame, l_frame = self.read_frames()
+        if s_frame is None or l_frame is None:
+            raise TimeoutError("Did not receive valid S and L frames from MR12")
         raw_data = bytearray()
-        raw_data[0:1200] = s_frame[6:1206] if s_frame is not None else [0] * 1200
-        raw_data[1201:2401]= l_frame[6:1206] if l_frame is not None else [0] * 1200
+        raw_data[0:1200] = s_frame[6:1206]
+        raw_data[1201:2401]= l_frame[6:1206]
 
         def read_integer(index: int, divider: int = 10, signed=True, endian="little") -> float | None:
             value = int.from_bytes(raw_data[index:index + 2], endian, signed=signed)
