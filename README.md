@@ -13,10 +13,6 @@ Tested with:
 <div align="center">
   <img src="https://raw.githubusercontent.com/dev-git-usr/ha-schneid-mr12/master/images/symbol.jpeg" alt="Home Assistant Schneid MR12 integration Logo" width="300"/>
 
-  # HA-MCP — Manage Home Assistant with AI
-
-  <!-- mcp-name: io.github.homeassistant-ai/ha-mcp -->
-
   <p align="center">
     <a href="https://github.com/dev-git-usr/ha-schneid-mr12/releases"><img src="https://img.shields.io/github/v/release/dev-git-usr/ha-schneid-mr12" alt="Release"></a>
     <a href="https://github.com/dev-git-usr/ha-schneid-mr12/blob/master/LICENSE"><img src="https://img.shields.io/github/license/dev-git-usr/ha-schneid-mr12.svg" alt="License"></a>
