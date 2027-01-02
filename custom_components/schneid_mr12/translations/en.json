@@ -26,7 +26,8 @@
           "name": "Device name",
           "dummy_mode": "Dummy mode",
           "port": "Serial port",
-          "address": "Device address"
+          "address": "Device address",
+          "baudrate": "Baud rate"
         }
       },
       "error": {

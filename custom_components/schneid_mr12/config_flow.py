@@ -12,6 +12,7 @@ except ImportError:
     SerialPortSelector = None
 
 from .const import (
+    BAUDRATE_OPTIONS,
     CONF_ADDRESS,
     CONF_BAUDRATE,
     CONF_DUMMY_MODE,
@@ -59,7 +60,7 @@ class SchneidMR12ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         vol.Range(min=0, max=999),
                     ),
                     vol.Optional(CONF_BAUDRATE, default=DEFAULT_BAUDRATE): vol.In(
-                        [38400]
+                        BAUDRATE_OPTIONS
                     ),
                 }
             ),
@@ -106,6 +107,10 @@ class SchneidMR12OptionsFlow(config_entries.OptionsFlowWithReload):
             CONF_ADDRESS,
             self.config_entry.data.get(CONF_ADDRESS, DEFAULT_ADDRESS),
         )
+        current_baudrate = self.config_entry.options.get(
+            CONF_BAUDRATE,
+            self.config_entry.data.get(CONF_BAUDRATE, DEFAULT_BAUDRATE),
+        )
 
         return self.async_show_form(
             step_id="init",
@@ -121,6 +126,10 @@ class SchneidMR12OptionsFlow(config_entries.OptionsFlowWithReload):
                         vol.Coerce(int),
                         vol.Range(min=0, max=999),
                     ),
+                    vol.Optional(
+                        CONF_BAUDRATE,
+                        default=current_baudrate,
+                    ): vol.In(BAUDRATE_OPTIONS),
                 }
             ),
             errors=errors,
