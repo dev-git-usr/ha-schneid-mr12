@@ -17,9 +17,12 @@ from .const import (
     CONF_DUMMY_MODE,
     CONF_NAME,
     CONF_PORT,
+    CONF_TRACE_LEVEL,
     DEFAULT_ADDRESS,
     DEFAULT_BAUDRATE,
     DOMAIN,
+    TRACE_LEVEL_ERROR,
+    TRACE_LEVELS,
 )
 
 
@@ -60,6 +63,9 @@ class SchneidMR12ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     ),
                     vol.Optional(CONF_BAUDRATE, default=DEFAULT_BAUDRATE): vol.In(
                         [38400]
+                    ),
+                    vol.Optional(CONF_TRACE_LEVEL, default=TRACE_LEVEL_ERROR): vol.In(
+                        TRACE_LEVELS
                     ),
                 }
             ),
@@ -106,6 +112,10 @@ class SchneidMR12OptionsFlow(config_entries.OptionsFlowWithReload):
             CONF_ADDRESS,
             self.config_entry.data.get(CONF_ADDRESS, DEFAULT_ADDRESS),
         )
+        current_trace_level = self.config_entry.options.get(
+            CONF_TRACE_LEVEL,
+            self.config_entry.data.get(CONF_TRACE_LEVEL, TRACE_LEVEL_ERROR),
+        )
 
         return self.async_show_form(
             step_id="init",
@@ -121,6 +131,10 @@ class SchneidMR12OptionsFlow(config_entries.OptionsFlowWithReload):
                         vol.Coerce(int),
                         vol.Range(min=0, max=999),
                     ),
+                    vol.Optional(
+                        CONF_TRACE_LEVEL,
+                        default=current_trace_level,
+                    ): vol.In(TRACE_LEVELS),
                 }
             ),
             errors=errors,
