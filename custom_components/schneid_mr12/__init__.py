@@ -8,7 +8,7 @@ from datetime import time as datetime_time
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 import homeassistant.helpers.config_validation as cv
 import voluptuous as vol
 
@@ -249,9 +249,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     async def update_data():
         if dummy_mode:
             return get_dummy_data()
-        if client is not None and not client.is_connected:
-            await hass.async_add_executor_job(client.connect)
-        return await hass.async_add_executor_job(client.read_data)
+        try:
+            if client is not None and not client.is_connected:
+                await hass.async_add_executor_job(client.connect)
+            return await hass.async_add_executor_job(client.read_data)
+        except (OSError, RuntimeError) as err:
+            raise UpdateFailed(f"Unable to read MR12 data: {err}") from err
 
     coordinator = DataUpdateCoordinator(
         hass,
