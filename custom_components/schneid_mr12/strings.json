@@ -26,7 +26,8 @@
           "name": "Gerätename",
           "dummy_mode": "Dummymodus",
           "port": "Serielle Schnittstelle",
-          "address": "Geräteadresse"
+          "address": "Geräteadresse",
+          "baudrate": "Baudrate"
         }
       },
       "error": {
