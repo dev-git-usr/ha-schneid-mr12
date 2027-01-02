@@ -18,10 +18,13 @@ from .const import (
     CONF_DUMMY_MODE,
     CONF_NAME,
     CONF_PORT,
+    CONF_TRACE_LEVEL,
     DOMAIN,
     PLATFORMS,
     DEFAULT_ADDRESS,
     DEFAULT_BAUDRATE,
+    TRACE_LEVEL_DEBUG,
+    TRACE_LEVEL_ERROR,
 )
 from .dummy import get_dummy_data
 from .mr12_serial import MR12SerialClient
@@ -222,6 +225,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
     client = None
     mode_client = None
+    trace_level = entry.options.get(
+        CONF_TRACE_LEVEL,
+        entry.data.get(CONF_TRACE_LEVEL, TRACE_LEVEL_ERROR),
+    )
+    _LOGGER.setLevel(
+        logging.DEBUG if trace_level == TRACE_LEVEL_DEBUG else logging.ERROR
+    )
 
     if not dummy_mode:
         port = entry.options.get(
@@ -243,6 +253,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             baudrate=baudrate,
             address=address,
             timeout=0.2,
+            trace_level=trace_level,
         )
         mode_client = client
 

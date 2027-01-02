@@ -9,7 +9,8 @@
           "dummy_mode": "Dummymodus",
           "port": "Serielle Schnittstelle",
           "address": "Geräteadresse",
-          "baudrate": "Baudrate"
+          "baudrate": "Baudrate",
+          "trace_level": "Trace-Level"
         }
       },
       "error": {
@@ -26,7 +27,8 @@
           "name": "Gerätename",
           "dummy_mode": "Dummymodus",
           "port": "Serielle Schnittstelle",
-          "address": "Geräteadresse"
+          "address": "Geräteadresse",
+          "trace_level": "Trace-Level"
         }
       },
       "error": {

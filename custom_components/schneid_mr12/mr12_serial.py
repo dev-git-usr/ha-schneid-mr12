@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 from pathlib import Path
 import pprint
 import sys
@@ -62,6 +63,11 @@ MIXER_STATES = {
     1: "Auf",
     2: "Zu",
 }
+
+_LOGGER = logging.getLogger(__name__)
+
+TRACE_LEVEL_DEBUG = "debug"
+TRACE_LEVEL_ERROR = "error"
 
 
 def xor_checksum(data: bytes | bytearray) -> int:
@@ -150,6 +156,7 @@ class MR12SerialClient:
         baudrate: int = BAUDRATE,
         address: int = ADDRESS,
         timeout: float = 0.2,
+        trace_level: str = TRACE_LEVEL_ERROR,
     ) -> None:
         if not 0 <= address <= 999:
             raise ValueError("Address must be in the range 0..999")
@@ -157,6 +164,10 @@ class MR12SerialClient:
         self.baudrate = baudrate
         self.address = address
         self.timeout = timeout
+        self.trace_level = trace_level.lower() if isinstance(trace_level, str) else TRACE_LEVEL_ERROR
+        if self.trace_level not in (TRACE_LEVEL_DEBUG, TRACE_LEVEL_ERROR):
+            self.trace_level = TRACE_LEVEL_ERROR
+        _LOGGER.setLevel(logging.DEBUG if self.trace_level == TRACE_LEVEL_DEBUG else logging.ERROR)
         self.serial: serialx.BaseSerial | None = None
 
     @property
@@ -217,21 +228,27 @@ class MR12SerialClient:
             chunk = ser.read(256)
             if chunk:
                 data.extend(chunk)
+                if self.trace_level == TRACE_LEVEL_DEBUG:
+                    _LOGGER.debug("RX raw: %s", bytes(chunk).hex(" ").upper())
                 idle_deadline = time.monotonic() + 0.5
             elif data and time.monotonic() >= idle_deadline:
                 break
 
         start = data.find(marker)
         if start < 0:
+            _LOGGER.error("No valid MR12 frame received (subcommand %s)", subcommand)
             return None
         end = start + FRAME_LENGTH
         if end > len(data):
-            print("Invalid Frame: ", data[start:].hex())
+            _LOGGER.error("Invalid MR12 frame length: %s", data[start:].hex(" ").upper())
             return None
 
         frame = bytes(data[start:end])
+        if self.trace_level == TRACE_LEVEL_DEBUG:
+            _LOGGER.debug("RX frame: %s", frame.hex(" ").upper())
         checksum = xor_checksum(frame[:1206])
         if frame[1206] != checksum or frame[1207] != (checksum ^ 0xFF):
+            _LOGGER.error("Invalid MR12 frame checksum")
             return None
         return frame
 
@@ -245,6 +262,8 @@ class MR12SerialClient:
             ("L", build_l_request(self.address)),
         ):
             ser.reset_read_buffer()
+            if self.trace_level == TRACE_LEVEL_DEBUG:
+                _LOGGER.debug("TX raw: %s", request.hex(" ").upper())
             ser.write(request)
             ser.flush()
             frame = self.receive_frame(subcommand, timeout=5.0)
@@ -259,6 +278,8 @@ class MR12SerialClient:
         request = build_operation_mode_request(self.address, mode)
         ser.reset_read_buffer()
         ser.reset_write_buffer()
+        if self.trace_level == TRACE_LEVEL_DEBUG:
+            _LOGGER.debug("TX raw: %s", request.hex(" ").upper())
         ser.write(request)
         ser.flush()
         frame = self.receive_frame("S", timeout=response_timeout)
@@ -315,6 +336,8 @@ class MR12SerialClient:
                 )
                 ser.reset_read_buffer()
                 ser.reset_write_buffer()
+                if self.trace_level == TRACE_LEVEL_DEBUG:
+                    _LOGGER.debug("TX raw: %s", request.hex(" ").upper())
                 ser.write(request)
                 ser.flush()
                 frame = self.receive_frame("S", timeout=response_timeout)
@@ -386,7 +409,8 @@ class MR12SerialClient:
                 return None
             return states.get(value, f"unbekannt ({value})")
 
-        #print("Raw data:", raw_data)
+        if self.trace_level == TRACE_LEVEL_DEBUG:
+            _LOGGER.debug("RX processed raw data: %s", bytes(raw_data).hex(" ").upper())
 
         result: dict = {
             "Boilerladetemperatur?": read_integer(160, divider=1),
@@ -529,6 +553,12 @@ def build_argument_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Ausgabe als JSON statt Pretty-Print",
     )
+    parser.add_argument(
+        "--trace-level",
+        choices=(TRACE_LEVEL_ERROR, TRACE_LEVEL_DEBUG),
+        default=TRACE_LEVEL_ERROR,
+        help="Trace-Level (Standard: error)",
+    )
     return parser
 
 
@@ -556,6 +586,7 @@ def main(argv: list[str] | None = None) -> int:
             baudrate=args.baud,
             address=args.address,
             timeout=args.timeout,
+            trace_level=args.trace_level,
         ) as mr12:
             if args.set_mode is not None:
                 frame = mr12.set_operation_mode(args.set_mode)
